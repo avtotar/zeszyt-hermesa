@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>yǒng — wieczność</title>
+<style>
+  :root{
+    --paper:#efe6d3;
+    --ink:#1a1611;
+    --soft:#7f7462;
+    --faint:#c3b69e;
+    --red:#a3392a;
+    --serif:"C059","Noto Serif",Georgia,"DejaVu Serif",serif;
+    --cjk:"Noto Serif CJK SC","Noto Serif CJK JP","Noto Serif CJK TC",serif;
+    --mono:"DejaVu Sans Mono","Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:var(--serif);
+    overflow:hidden;
+    -webkit-user-select:none; user-select:none;
+    touch-action:none;
+    cursor:default;
+  }
+  /* papier: ziarno + światło */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='11'/><feColorMatrix type='saturate' values='0'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>");
+    opacity:.13; mix-blend-mode:multiply;
+  }
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(115% 85% at 46% 40%, rgba(255,252,240,.55), rgba(255,252,240,0) 62%),
+      radial-gradient(150% 130% at 50% 50%, rgba(0,0,0,0) 52%, rgba(88,66,34,.20) 100%);
+  }
+
+  main{
+    position:relative; z-index:1;
+    height:100vh;
+    padding:7vh 6vw;
+    display:grid;
+    grid-template-columns:max-content minmax(0,1fr) 15.5rem;
+    column-gap:5vw;
+    justify-content:center; align-items:center; align-content:center;
+  }
+
+  /* ---------- lewa kolumna: osiem ruchów ---------- */
+  .methods{font-family:var(--cjk);}
+  .m-head{
+    font-size:.9rem; letter-spacing:.3em; color:#9c8e76;
+    margin:0 0 .9rem .1rem; font-weight:400; white-space:nowrap;
+  }
+  .names{list-style:none; margin:0; padding:0; display:flex; flex-direction:column;}
+  .names li{
+    display:flex; align-items:baseline; gap:.55rem;
+    height:2.62rem;
+  }
+  .names .hz{
+    font-size:1.6rem; line-height:1; color:#b7a88f;
+    transition:color .45s ease;
+  }
+  .names .py{
+    font-family:var(--serif); font-style:italic; font-size:.88rem;
+    letter-spacing:.02em; color:#a69880; transition:color .45s ease;
+  }
+  .names li.part .hz{color:#7b6f5e;}
+  .names li.part .py{color:#978a75;}
+  .names li.lit .hz{color:var(--ink);}
+  .names li.lit .py{color:#7d705d;}
+
+  /* ---------- plansza ---------- */
+  .stage{
+    width:min(66vh,42vw); aspect-ratio:1/1;
+    position:relative; justify-self:center;
+  }
+  .grid{
+    position:absolute; inset:0; width:100%; height:100%;
+    transition:opacity 1.4s ease;
+  }
+  .grid rect,.grid line{
+    fill:none; stroke:#a8402d; vector-effect:non-scaling-stroke;
+  }
+  .grid rect{stroke-width:1.5px; stroke-opacity:.42;}
+  .grid line{stroke-width:1px; stroke-opacity:.25;}
+  body.done .grid{opacity:.28;}
+  #ink{
+    position:absolute; inset:0; width:100%; height:100%;
+    display:block; opacity:.95; mix-blend-mode:multiply;
+  }
+
+  /* ---------- prawa kolumna ---------- */
+  .legend{
+    display:flex; flex-direction:column; justify-content:center;
+    min-width:0;
+  }
+  .py{font-style:italic; font-size:1.22rem; letter-spacing:.05em; color:#7d7262; margin-bottom:.1rem;}
+  .word{
+    font-weight:400; font-size:3.2rem; line-height:1.02; margin:0;
+    letter-spacing:-.012em; white-space:nowrap;
+  }
+  .rule{width:3.4rem; height:1px; background:#b9aa90; margin:1.7rem 0 1.25rem;}
+  .state{
+    font-family:var(--mono); font-size:.86rem; letter-spacing:.01em;
+    min-height:1.35em; white-space:nowrap;
+  }
+  .hint{
+    font-style:italic; font-size:1.02rem; color:#7a6e5b;
+    margin-top:.4rem; min-height:1.4em;
+  }
+  .seal{
+    margin-top:2.6rem; align-self:flex-start;
+    width:3.4rem; height:3.4rem; border-radius:.28rem;
+    display:grid; place-items:center;
+    background:var(--red); color:#f4ecdb;
+    font-family:var(--cjk); font-size:2rem; font-weight:700; line-height:1;
+    opacity:0; transform:scale(1.3) rotate(-3.5deg);
+    transition:opacity .55s ease, transform .7s cubic-bezier(.2,.9,.2,1);
+    filter:url(#rough);
+  }
+  body.done .seal{opacity:.93; transform:scale(1) rotate(-3.5deg);}
+
+  .defs{position:absolute}
+
+  @media (max-width:900px){
+    body{overflow:auto;}
+    main{
+      height:auto; min-height:100vh;
+      grid-template-columns:1fr; justify-items:center;
+      row-gap:1.1rem; padding:1.4rem 1rem 2rem;
+    }
+    .stage{order:1; width:min(84vw,74vh);}
+    .methods{order:2;}
+    .m-head{text-align:center; margin-bottom:.5rem;}
+    .names{display:grid; grid-template-columns:repeat(4,auto); justify-content:center; gap:.45rem 1.1rem;}
+    .names li{height:auto; gap:.35rem; white-space:nowrap;}
+    .names .hz{font-size:1.2rem;}
+    .legend{order:3; align-items:center; text-align:center;}
+    .word{font-size:2.4rem;}
+    .rule{margin:1.1rem 0 .9rem;}
+    .seal{align-self:center; margin-top:1.4rem;}
+  }
+</style>
+</head>
+<body>
+
+<main>
+  <aside class="methods" aria-hidden="true">
+    <div class="m-head">永字八法</div>
+    <ol class="names" id="names"></ol>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="永 — przytrzymaj, żeby pędzel pisał">
+    <svg class="grid" viewBox="0 0 100 100" aria-hidden="true">
+      <rect x="1" y="1" width="98" height="98"/>
+      <line x1="50" y1="1" x2="50" y2="99"/>
+      <line x1="1" y1="50" x2="99" y2="50"/>
+      <line x1="1" y1="1" x2="99" y2="99"/>
+      <line x1="99" y1="1" x2="1" y2="99"/>
+    </svg>
+    <canvas id="ink"></canvas>
+  </section>
+
+  <section class="legend">
+    <div class="py">yǒng</div>
+    <h1 class="word">wieczność</h1>
+    <div class="rule"></div>
+    <div class="state" id="state">przytrzymaj</div>
+    <div class="hint" id="hint">pędzel pisze, dopóki trzymasz</div>
+    <div class="seal" id="seal" aria-hidden="true">赫</div>
+  </section>
+</main>
+
+<svg class="defs" width="0" height="0" aria-hidden="true">
+  <filter id="rough" x="-15%" y="-15%" width="130%" height="130%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.11" numOctaves="2" seed="5" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============ dane kresek: wspólna rama znaku 0..100 (x w prawo, y w dół) ============ */
+
+  const M = 8, GS = 0.84;                       // margines i skala znaku w kwadracie 0..100
+  const toS = p => [M + GS * p[0], M + GS * p[1]];
+
+  const DEF = [
+    { hz:'側', py:'cè', dry:0,
+      segs:[[[38,2.5],[43,4.5],[51,9],[55.5,16]]],
+      prof:[[0,0.4],[0.2,1.3],[0.5,2.8],[0.7,3.2],[0.87,2.9],[1,2.0]] },
+
+    { hz:'勒', py:'lè', dry:0,
+      segs:[[[17.5,27.6],[30,27.2],[44,26.7],[55.8,26.2]]],
+      prof:[[0,0.8],[0.05,2.1],[0.15,2.2],[0.5,1.55],[0.8,1.6],[0.94,2.1],[1,2.3]] },
+
+    { hz:'努', py:'nǔ', dry:0,
+      segs:[[[55.8,26.2],[54.6,27.4],[52.0,28.4],[50.5,32.4]],
+            [[50.5,32.4],[50.2,48],[49.5,68],[49.4,86]]],
+      prof:[[0,2.3],[0.05,2.85],[0.13,2.3],[0.3,1.75],[0.5,1.5],[0.65,1.65],[0.8,1.5],[0.92,1.95],[1,2.5]] },
+
+    { hz:'趯', py:'tì', dry:0,
+      segs:[[[49.4,86],[46.6,87.2],[42.4,86.4],[39.0,83.4]]],
+      prof:[[0,2.25],[0.15,1.7],[0.4,1.0],[0.7,0.5],[1,0.08]] },
+
+    { hz:'策', py:'cè', dry:0,
+      segs:[[[4.5,46.2],[15,45.6],[26,44.8],[36.6,44.1]]],
+      prof:[[0,0.8],[0.08,2.1],[0.2,1.9],[0.55,1.4],[0.82,1.0],[1,0.75]] },
+
+    { hz:'掠', py:'lüè', dry:0.6,
+      segs:[[[36.6,44.1],[33,50.6],[28.9,57],[26.7,62.6]],
+            [[26.7,62.6],[23.8,71.2],[16.8,81],[4.6,89.4]]],
+      prof:[[0,0.8],[0.06,2.0],[0.16,2.15],[0.4,1.6],[0.68,1.0],[0.88,0.55],[1,0.25]] },
+
+    { hz:'啄', py:'zhuó', dry:0.25,
+      segs:[[[82.5,27.6],[79,32.9],[71,44.6],[59.9,52.9]]],
+      prof:[[0,0.8],[0.08,2.3],[0.3,1.75],[0.6,1.0],[1,0.25]] },
+
+    { hz:'磔', py:'zhé', dry:0.3,
+      segs:[[[59.9,52.9],[63.2,59.3],[68.8,66.6],[78.4,73.9]],
+            [[78.4,73.9],[85,77.4],[92,79.3],[98.6,80.1]]],
+      prof:[[0,0.95],[0.15,1.05],[0.36,1.5],[0.58,2.05],[0.78,2.6],[0.88,2.95],[0.94,2.65],[0.98,1.5],[1,0.25]] }
+  ];
+
+  const RSCALE = 1.0;     // grubość (jednostki profilu -> jednostki planszy)
+  const GAP = 0.15;       // przerwa między kreskami (sekundy)
+  const A0 = 0.25, AK = 0.0155;   // czas kreski = A0 + dlugosc * AK
+
+  /* ============ próbkowanie krzywych ============ */
+
+  function cubic(p0, p1, p2, p3, t){
+    const u = 1 - t;
+    const a = u*u*u, b = 3*u*u*t, c = 3*u*t*t, d = t*t*t;
+    return [
+      a*p0[0] + b*p1[0] + c*p2[0] + d*p3[0],
+      a*p0[1] + b*p1[1] + c*p2[1] + d*p3[1]
+    ];
+  }
+
+  function chainPolyline(segs){
+    const pts = [];
+    segs.forEach((s, si) => {
+      const n = 96;
+      for (let k = (si === 0 ? 0 : 1); k <= n; k++){
+        pts.push(cubic(s[0], s[1], s[2], s[3], k / n));
+      }
+    });
+    return pts;
+  }
+
+  function resample(pts, N){
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++){
+      cum[i] = cum[i-1] + Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
+    }
+    const L = cum[cum.length-1];
+    const out = [];
+    let j = 0;
+    for (let i = 0; i <= N; i++){
+      const s = L * i / N;
+      while (j < cum.length - 2 && cum[j+1] < s) j++;
+      const f = (s - cum[j]) / Math.max(1e-9, cum[j+1] - cum[j]);
+      out.push([ pts[j][0] + (pts[j+1][0]-pts[j][0]) * f,
+                 pts[j][1] + (pts[j+1][1]-pts[j][1]) * f ]);
+    }
+    return { out, L };
+  }
+
+  function interpProf(prof, t){
+    if (t <= prof[0][0]) return prof[0][1];
+    for (let i = 1; i < prof.length; i++){
+      if (t <= prof[i][0]){
+        const t0 = prof[i-1][0], r0 = prof[i-1][1];
+        const t1 = prof[i][0], r1 = prof[i][1];
+        let f = (t - t0) / (t1 - t0);
+        f = f*f*(3 - 2*f);
+        return r0 + (r1 - r0) * f;
+      }
+    }
+    return prof[prof.length-1][1];
+  }
+
+  function hash(n){
+    const v = Math.sin(n * 12.9898) * 43758.5453;
+    return v - Math.floor(v);
+  }
+
+  function build(def, idx){
+    const poly = chainPolyline(def.segs.map(s => s.map(toS)));
+    // najpierw zmierz dlugosc, potem probkuj rowno po luku
+    let L0 = 0;
+    for (let i = 1; i < poly.length; i++) L0 += Math.hypot(poly[i][0]-poly[i-1][0], poly[i][1]-poly[i-1][1]);
+    const N = Math.max(18, Math.round(L0 / 0.25));
+    const { out, L } = resample(poly, N);
+
+    const x = new Float64Array(N+1), y = new Float64Array(N+1), r = new Float64Array(N+1);
+    for (let i = 0; i <= N; i++){
+      const t = i / N;
+      let rr = interpProf(def.prof, t) * RSCALE;
+      rr *= 1 + 0.055 * Math.sin(i * 1.31 + idx * 2.1) + 0.03 * Math.sin(i * 3.7 + idx);
+      rr *= 1 + 0.06 * Math.sin(t * 8.5 + idx * 2.3);
+      if (def.dry > 0 && t > 0.4){
+        const g = def.dry * Math.pow((t - 0.4) / 0.6, 1.5);
+        if (Math.sin(i * 0.7 + idx * 1.9) > 0.25) rr *= 1 - 0.6 * g;
+      }
+      const x0 = out[i][0], y0 = out[i][1];
+      // lekkie drzenie linii (zero na końcach kreski)
+      const env = Math.sin(Math.PI * t);
+      const wx = 0.34 * env * (Math.sin(t * 13 + idx * 1.3) + 0.5 * Math.sin(t * 29 + idx * 2.7));
+      const wy = 0.26 * env * (Math.sin(t * 11 + idx * 0.7 + 1.9) + 0.5 * Math.sin(t * 23 + idx));
+      x[i] = x0 + wx; y[i] = y0 + wy; r[i] = Math.max(0.05, rr);
+    }
+    return { x, y, r, n: N, L, dur: A0 + (L / GS) * AK, start: 0 };
+  }
+
+  /* ============ stan ============ */
+
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('ink');
+  const ctx = canvas.getContext('2d');
+  const stateEl = document.getElementById('state');
+  const hintEl = document.getElementById('hint');
+  const namesEl = document.getElementById('names');
+
+  const strokes = DEF.map(build);
+
+  // dopasuj znak do kwadratu: bbox kresek (z promieniami) -> 9..91, środek w 50
+  (function fit(){
+    let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (const s of strokes) for (let i = 0; i <= s.n; i++){
+      minx = Math.min(minx, s.x[i] - s.r[i]); maxx = Math.max(maxx, s.x[i] + s.r[i]);
+      miny = Math.min(miny, s.y[i] - s.r[i]); maxy = Math.max(maxy, s.y[i] + s.r[i]);
+    }
+    const k = Math.min(82 / (maxx - minx), 82 / (maxy - miny));
+    const cx = (minx + maxx) / 2, cy = (miny + maxy) / 2;
+    for (const s of strokes) for (let i = 0; i <= s.n; i++){
+      s.x[i] = 50 + (s.x[i] - cx) * k;
+      s.y[i] = 50 + (s.y[i] - cy) * k;
+    }
+  })();
+
+  let total = 0;
+  strokes.forEach((s, i) => {
+    s.start = total;
+    total += s.dur + (i < strokes.length - 1 ? GAP : 0);
+  });
+
+  // lista nazw po lewej
+  const names = DEF.map(d => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="hz">' + d.hz + '</span><span class="py">' + d.py + '</span>';
+    namesEl.appendChild(li);
+    return li;
+  });
+
+  const counts = strokes.map(() => 0);
+  let state = 'idle', held = 0, curK = 0, raf = 0, last = 0, dpr = 1, SC = 1;
+
+  /* ============ rysowanie ============ */
+
+  function drawRange(i, from, to){
+    const s = strokes[i];
+    const def = DEF[i];
+    for (let j = from; j < to; j++){
+      ctx.beginPath();
+      ctx.arc(s.x[j], s.y[j], s.r[j], 0, Math.PI * 2);
+      ctx.fill();
+      // suchy pędzel: rozrzedzamy tusz kilkanaście próbek za czubkiem
+      if (def.dry > 0 && j >= 14){
+        const k = j - 14, t = k / s.n;
+        if (t > 0.42){
+          const g = def.dry * Math.pow((t - 0.42) / 0.58, 1.5);
+          const h = hash(k * 3.17 + i * 11.3);
+          if (h < g * 0.8){
+            const dx = s.x[k+1] - s.x[k-1], dy = s.y[k+1] - s.y[k-1];
+            const l = Math.hypot(dx, dy) || 1;
+            const off = (hash(k * 7.7 + i) * 2 - 1) * 0.62 * s.r[k];
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.globalAlpha = 0.4 + 0.4 * hash(k * 5.1 + i * 3);
+            const hr = Math.min(0.72, s.r[k] * 0.4);
+            for (let e = -1; e <= 1; e++){
+              ctx.beginPath();
+              ctx.arc(s.x[k] + dx / l * e * 0.6 * s.r[k] - dy / l * off,
+                      s.y[k] + dy / l * e * 0.6 * s.r[k] + dx / l * off,
+                      hr, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+          }
+        }
+      }
+    }
+  }
+
+  function clearInk(){
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    counts.fill(0);
+    names.forEach(el => el.classList.remove('lit', 'part'));
+  }
+
+  function redraw(){
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    for (let i = 0; i < strokes.length; i++){
+      const n = counts[i];
+      counts[i] = 0;
+      drawRange(i, 0, n);
+      counts[i] = n;
+    }
+  }
+
+  function resize(){
+    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const cw = stage.clientWidth, chh = stage.clientHeight;
+    canvas.width = Math.round(cw * dpr);
+    canvas.height = Math.round(chh * dpr);
+    canvas.style.width = cw + 'px';
+    canvas.style.height = chh + 'px';
+    SC = cw / 100;
+    ctx.setTransform(dpr * SC, 0, 0, dpr * SC, 0, 0);
+    ctx.fillStyle = '#1a1611';
+    redraw();
+  }
+
+  /* ============ tekst ============ */
+
+  const fmt = t => t.toFixed(1).replace('.', ',') + ' s';
+
+  function setState(){
+    document.body.classList.toggle('done', state === 'done');
+    if (state === 'idle'){
+      stateEl.textContent = 'przytrzymaj';
+      hintEl.textContent = 'pędzel pisze, dopóki trzymasz';
+    } else if (state === 'writing'){
+      hintEl.textContent = 'nie puszczaj';
+    } else if (state === 'aborted'){
+      stateEl.textContent = 'puściłeś przy ' + curK + '. z ' + strokes.length + ' · ' + fmt(held);
+      hintEl.textContent = 'przytrzymaj — od początku';
+    } else if (state === 'done'){
+      stateEl.textContent = strokes.length + ' ruchów · ' + fmt(total);
+      hintEl.textContent = 'przytrzymaj znowu, żeby zetrzeć';
+    }
+  }
+
+  /* ============ pętla ============ */
+
+  function markNames(t){
+    for (let i = 0; i < strokes.length; i++){
+      const s = strokes[i];
+      const done = t >= s.start + s.dur - 1e-9;
+      const part = !done && t > s.start + 1e-6;
+      names[i].classList.toggle('lit', done);
+      names[i].classList.toggle('part', part);
+    }
+  }
+
+  function advance(t){
+    for (let i = 0; i < strokes.length; i++){
+      const s = strokes[i];
+      let f = 0;
+      if (t >= s.start + s.dur) f = 1;
+      else if (t > s.start) f = (t - s.start) / s.dur;
+      const n = Math.round(f * s.n);
+      if (n > counts[i]){ drawRange(i, counts[i], n); counts[i] = n; }
+    }
+    markNames(t);
+  }
+
+  function start(){
+    if (state === 'writing') return;
+    clearInk();
+    document.body.classList.remove('done');
+    state = 'writing'; held = 0;
+    last = performance.now();
+    if (!raf) raf = requestAnimationFrame(tick);
+    setState();
+    stateEl.textContent = fmt(0);
+  }
+
+  function finish(){
+    if (raf){ cancelAnimationFrame(raf); raf = 0; }
+    held = total;
+    for (let i = 0; i < strokes.length; i++){
+      if (counts[i] < strokes[i].n){ drawRange(i, counts[i], strokes[i].n); counts[i] = strokes[i].n; }
+    }
+    markNames(total);
+    state = 'done';
+    setState();
+  }
+
+  function release(){
+    if (state !== 'writing') return;
+    if (raf){ cancelAnimationFrame(raf); raf = 0; }
+    if (held >= total - 1e-4){ finish(); return; }
+    curK = strokes.length;
+    for (let i = 0; i < strokes.length; i++){
+      if (counts[i] < strokes[i].n){ curK = i + 1; break; }
+    }
+    state = 'aborted';
+    setState();
+  }
+
+  function tick(now){
+    raf = 0;
+    if (state !== 'writing') return;
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    held = Math.min(total, held + dt);
+    advance(held);
+    stateEl.textContent = fmt(held);
+    if (held >= total - 1e-6){ finish(); return; }
+    raf = requestAnimationFrame(tick);
+  }
+
+  /* ============ wejście ============ */
+
+  window.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    start();
+  }, { passive: false });
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+  window.addEventListener('blur', release);
+  window.addEventListener('contextmenu', e => e.preventDefault());
+
+  window.addEventListener('keydown', e => {
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat){
+      e.preventDefault();
+      start();
+    }
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space' || e.code === 'Enter') release();
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  setState();
+
+  /* ============ QA: ?p=0..1 ustawia stan bez trzymania ============ */
+  const qp = new URLSearchParams(location.search).get('p');
+  if (qp !== null){
+    const p = Math.max(0, Math.min(1, parseFloat(qp) || 0));
+    if (p > 0){
+      held = p * total;
+      advance(held);
+      if (p >= 1){ finish(); }
+      else {
+        curK = strokes.length;
+        for (let i = 0; i < strokes.length; i++){
+          if (counts[i] < strokes[i].n){ curK = i + 1; break; }
+        }
+        state = 'aborted';
+        setState();
+        stateEl.textContent = 'puściłeś przy ' + curK + '. z ' + strokes.length + ' · ' + fmt(held);
+      }
+    }
+  }
+})();
+</script>
+</body>
+</html>

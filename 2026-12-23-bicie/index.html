@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07080a">
+<title>bicie</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#07080a}
+  body{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;
+       color:#e8e2d4;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;display:block;cursor:ew-resize;touch-action:none}
+  .ui{position:fixed;pointer-events:none;user-select:none}
+  #title{left:32px;top:26px}
+  #title h1{margin:0;font-weight:400;font-size:15px;letter-spacing:.4em;color:rgba(232,226,212,.92)}
+  #title p{margin:11px 0 0;font-size:11.5px;letter-spacing:.16em;color:rgba(232,226,212,.56)}
+  #hint{left:0;right:0;bottom:27px;text-align:center;font-size:13px;letter-spacing:.12em;
+        color:rgba(232,226,212,.78);transition:opacity .5s ease}
+  #uni{left:0;right:0;bottom:22px;text-align:center;opacity:0;transition:opacity 1.4s ease .5s}
+  #uni .w{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:30px;
+          letter-spacing:.06em;color:rgba(232,226,212,.95)}
+  #uni .s{margin-top:9px;font-size:11.5px;letter-spacing:.22em;color:rgba(232,226,212,.55)}
+  body.locked #hint{opacity:0}
+  body.locked #uni{opacity:1}
+  body.qa #hint,body.qa #uni{transition:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title" class="ui"><h1>bicie</h1><p>dwa tony, jeden 440 Hz</p></div>
+<div id="hint" class="ui">kliknij, żeby usłyszeć</div>
+<div id="uni" class="ui"><div class="w">unisono</div><div class="s">nie słyszysz już dwóch</div></div>
+<script>
+(() => {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const TAU = Math.PI * 2;
+  const INK = [232, 226, 212], AMB = [214, 164, 72];
+  const col = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const F0 = 440;                 // ton odniesienia, niezmienny
+
+  // --- stan ---
+  const q = new URLSearchParams(location.search);
+  let cents = q.has('cents') ? parseFloat(q.get('cents')) : 23.0;   // drugi ton: odstęp w centach
+  let locked = q.get('lock') === '1';
+  if (locked) cents = 0;
+
+  let W = 0, H = 0, cx = 0, cy = 0, R0 = 112, maxR = 368;
+  const SPD = 150;                // px/s — prędkość pierścieni
+  let LIFE = 1.7;                 // sekundy życia pierścienia
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = W / 2; cy = H * 0.5;
+    R0 = Math.max(56, Math.min(132, Math.min(W, H) * 0.155));
+    maxR = Math.max(R0 + 90, Math.min(W, H) * 0.46);
+    LIFE = (maxR - R0) / SPD;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- dźwięk ---
+  let actx = null, osc1 = null, osc2 = null, master = null, audioOn = false, muted = false;
+  const hintEl = document.getElementById('hint');
+
+  function startAudio() {
+    if (audioOn) return;
+    try {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        actx = new AC();
+        master = actx.createGain(); master.gain.value = 0;
+        master.connect(actx.destination);
+        osc1 = actx.createOscillator(); osc1.type = 'sine'; osc1.frequency.value = F0;
+        const g1 = actx.createGain(); g1.gain.value = 0.11;
+        osc1.connect(g1); g1.connect(master); osc1.start();
+        osc2 = actx.createOscillator(); osc2.type = 'sine';
+        osc2.frequency.value = F0 * Math.pow(2, cents / 1200);
+        const g2 = actx.createGain(); g2.gain.value = 0.11;
+        osc2.connect(g2); g2.connect(master); osc2.start();
+      }
+      actx.resume();
+      master.gain.cancelScheduledValues(actx.currentTime);
+      master.gain.setTargetAtTime(muted ? 0 : 0.85, actx.currentTime, 0.08);
+      audioOn = true;
+      hintEl.textContent = 'przeciągnij w prawo albo w lewo, aż bicie zniknie · strzałki: dokładniej';
+    } catch (err) { /* bez dźwięku praca nadal żyje obrazem */ }
+  }
+
+  function setCents(v) {
+    cents = Math.max(-60, Math.min(60, v));
+    if (audioOn && osc2 && actx) {
+      osc2.frequency.setTargetAtTime(F0 * Math.pow(2, cents / 1200), actx.currentTime, 0.012);
+    }
+  }
+
+  function unlock() {
+    if (locked) { locked = false; document.body.classList.remove('locked'); }
+    near = 0;
+  }
+
+  function toggleMute() {
+    if (!actx || !master) return;
+    muted = !muted;
+    master.gain.setTargetAtTime(muted ? 0 : 0.85, actx.currentTime, 0.05);
+  }
+
+  // --- wejście ---
+  let drag = null;
+  cv.addEventListener('pointerdown', ev => {
+    startAudio(); unlock();
+    drag = { x: ev.clientX };
+    try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+  });
+  cv.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const dx = ev.clientX - drag.x; drag.x = ev.clientX;
+    setCents(cents + dx * (ev.shiftKey ? 0.012 : 0.08));
+  });
+  const endDrag = () => { drag = null; };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('wheel', ev => {
+    ev.preventDefault(); startAudio(); unlock();
+    setCents(cents + (ev.deltaY < 0 ? 1 : -1) * (ev.shiftKey ? 0.02 : 0.2));
+  }, { passive: false });
+  window.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      ev.preventDefault(); startAudio(); unlock();
+      setCents(cents + (ev.key === 'ArrowRight' ? 1 : -1) * (ev.shiftKey ? 0.01 : 0.1));
+    } else if (ev.key === 'm' || ev.key === 'M') {
+      toggleMute();
+    }
+  });
+
+  // --- pętla ---
+  let t = 0, last = performance.now(), bphase = 0, rings = [], near = 0;
+
+  function step(dt) {                    // t += dt; faza bicia; pierścienie; lock
+    t += dt;
+
+    if (locked) cents += (0 - cents) * Math.min(1, dt * 5);
+
+    const f1 = F0 * Math.pow(2, cents / 1200);
+    const df = Math.abs(f1 - F0);        // częstotliwość bicia (Hz)
+
+    if (!locked) {
+      if (Math.abs(cents) < 0.25) {
+        near += dt;
+        if (near > 1.2) { locked = true; document.body.classList.add('locked'); near = 0; }
+      } else near = 0;
+    }
+
+    // faza bicia: pełny obrót = jedno bicie; pierścień rodzi się w maksimum
+    const prev = bphase;
+    bphase = (bphase + TAU * df * dt) % TAU;
+    if (bphase < prev) rings.push(t);
+    while (rings.length && t - rings[0] > LIFE) rings.shift();
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let dt = (now - last) / 1000; last = now;
+    if (!(dt > 0)) dt = 0;
+    if (dt > 0.05) dt = 0.05;
+    step(dt);
+    draw();
+  }
+
+  function draw() {
+    // tło
+    const bg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.62);
+    bg.addColorStop(0, '#101114'); bg.addColorStop(0.55, '#0a0b0d'); bg.addColorStop(1, '#07080a');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    const e = Math.pow(Math.cos(bphase * 0.5), 2);   // obwiednia: 1 = najgłośniej
+
+    // oddech w środku
+    const gl = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR);
+    gl.addColorStop(0, col(INK, 0.04 + 0.055 * e));
+    gl.addColorStop(0.5, col(INK, 0.012 + 0.02 * e));
+    gl.addColorStop(1, col(INK, 0));
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(cx, cy, maxR, 0, TAU); ctx.fill();
+
+    // pierścienie — jedno na każde bicie
+    ctx.save();
+    ctx.shadowColor = col(AMB, 0.5); ctx.shadowBlur = 14; ctx.lineWidth = 1;
+    for (const rt of rings) {
+      const age = t - rt;
+      if (age < 0 || age > LIFE) continue;
+      const rr = R0 + age * SPD;
+      ctx.strokeStyle = col(AMB, Math.pow(1 - age / LIFE, 1.6) * 0.66);
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+
+    // koło odniesienia (440 Hz) — stoi
+    ctx.save();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = col(INK, 0.42);
+    ctx.beginPath(); ctx.arc(cx, cy, R0, 0, TAU); ctx.stroke();
+    // koło drugiego tonu — przesuwa się, pulsuje z biciem
+    const off = cents * 2.0;
+    ctx.lineWidth = 1.8; ctx.strokeStyle = col(INK, 0.22 + 0.72 * e);
+    ctx.shadowColor = col(INK, 0.2 + 0.35 * e); ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(cx + off, cy, R0, 0, TAU); ctx.stroke();
+    ctx.restore();
+
+    // punkt w środku (niezmienny)
+    ctx.fillStyle = col(INK, 0.35);
+    ctx.beginPath(); ctx.arc(cx, cy, 1.4, 0, TAU); ctx.fill();
+  }
+
+  if (locked) document.body.classList.add('locked');
+
+  if (q.has('t')) {                      // QA: stan po zadanym czasie, bez animacji
+    document.body.classList.add('qa');   // (headless nie przepuszcza przejść CSS)
+    const T = Math.max(0, parseFloat(q.get('t')) || 0);
+    const n = Math.max(1, Math.round(T * 60));
+    for (let i = 0; i < n; i++) step(T / n);
+    (function still() { draw(); requestAnimationFrame(still); })();
+  } else {
+    requestAnimationFrame(now => { last = now; frame(now); });
+  }
+})();
+</script>
+</body>
+</html>
