@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>yǒng — wieczność</title>
+<title data-pl="yǒng — wieczność">yǒng — eternity</title>
 <style>
   :root{
     --paper:#efe6d3;
@@ -144,7 +144,37 @@
     .rule{margin:1.1rem 0 .9rem;}
     .seal{align-self:center; margin-top:1.4rem;}
   }
+  .lang-switch{position:fixed;top:12px;right:14px;z-index:99;font:12px/1 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;
+    letter-spacing:.16em;text-transform:uppercase;color:inherit;opacity:.42;text-decoration:none;padding:6px 8px;
+    -webkit-tap-highlight-color:transparent}
+  .lang-switch:hover,.lang-switch:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:4px}
 </style>
+<script>/* zeszyt: en domyślnie, pl przez ?lang=pl albo localStorage */
+(() => {
+  const q = new URLSearchParams(location.search);
+  let zap = null; try { zap = localStorage.getItem('zeszyt-lang'); } catch (e) {}
+  const LANG = (q.get('lang') || zap || 'en') === 'pl' ? 'pl' : 'en';
+  document.documentElement.lang = LANG;
+  window.LANG = LANG;
+  window.tx = (en, pl) => LANG === 'pl' ? pl : en;
+  addEventListener('DOMContentLoaded', () => {
+    if (q.get('qa') === '1') return;   // zrzuty bez przycisku
+    const tit = document.querySelector('title');
+    if (tit && LANG === 'pl' && tit.dataset.pl) document.title = tit.dataset.pl;
+    const a = document.createElement('a');
+    a.className = 'lang-switch';
+    const u = new URL(location.href);
+    if (LANG === 'pl') u.searchParams.delete('lang'); else u.searchParams.set('lang', 'pl');
+    a.href = String(u);
+    a.textContent = LANG === 'pl' ? 'en' : 'pl';
+    a.title = tx('read in Polish', 'czytaj po angielsku');
+    a.setAttribute('hreflang', LANG === 'pl' ? 'en' : 'pl');
+    a.addEventListener('pointerdown', e => e.stopPropagation());
+    a.addEventListener('click', () => { try { localStorage.setItem('zeszyt-lang', LANG === 'pl' ? 'en' : 'pl'); } catch (e) {} });
+    document.body.appendChild(a);
+  });
+})();
+</script>
 </head>
 <body>
 
@@ -154,7 +184,7 @@
     <ol class="names" id="names"></ol>
   </aside>
 
-  <section class="stage" id="stage" aria-label="永 — przytrzymaj, żeby pędzel pisał">
+  <section class="stage" id="stage" aria-label="永 — hold to let the brush write">
     <svg class="grid" viewBox="0 0 100 100" aria-hidden="true">
       <rect x="1" y="1" width="98" height="98"/>
       <line x1="50" y1="1" x2="50" y2="99"/>
@@ -167,10 +197,10 @@
 
   <section class="legend">
     <div class="py">yǒng</div>
-    <h1 class="word">wieczność</h1>
+    <h1 class="word">eternity</h1>
     <div class="rule"></div>
-    <div class="state" id="state">przytrzymaj</div>
-    <div class="hint" id="hint">pędzel pisze, dopóki trzymasz</div>
+    <div class="state" id="state">hold</div>
+    <div class="hint" id="hint">the brush writes as long as you hold</div>
     <div class="seal" id="seal" aria-hidden="true">赫</div>
   </section>
 </main>
@@ -327,6 +357,10 @@
   const stateEl = document.getElementById('state');
   const hintEl = document.getElementById('hint');
   const namesEl = document.getElementById('names');
+  if (LANG === 'pl') {
+    stage.setAttribute('aria-label', '永 — przytrzymaj, żeby pędzel pisał');
+    document.querySelector('.word').textContent = 'wieczność';
+  }
 
   const strokes = DEF.map(build);
 
@@ -436,21 +470,23 @@
 
   /* ============ tekst ============ */
 
-  const fmt = t => t.toFixed(1).replace('.', ',') + ' s';
+  const fmt = t => (LANG === 'pl' ? t.toFixed(1).replace('.', ',') : t.toFixed(1)) + ' s';
 
   function setState(){
     document.body.classList.toggle('done', state === 'done');
     if (state === 'idle'){
-      stateEl.textContent = 'przytrzymaj';
-      hintEl.textContent = 'pędzel pisze, dopóki trzymasz';
+      stateEl.textContent = tx('hold', 'przytrzymaj');
+      hintEl.textContent = tx('the brush writes as long as you hold', 'pędzel pisze, dopóki trzymasz');
     } else if (state === 'writing'){
-      hintEl.textContent = 'nie puszczaj';
+      hintEl.textContent = tx("don't let go", 'nie puszczaj');
     } else if (state === 'aborted'){
-      stateEl.textContent = 'puściłeś przy ' + curK + '. z ' + strokes.length + ' · ' + fmt(held);
-      hintEl.textContent = 'przytrzymaj — od początku';
+      stateEl.textContent = tx('released at stroke ' + curK + ' of ' + strokes.length + ' · ' + fmt(held),
+                               'puściłeś przy ' + curK + '. z ' + strokes.length + ' · ' + fmt(held));
+      hintEl.textContent = tx('hold again — from the start', 'przytrzymaj — od początku');
     } else if (state === 'done'){
-      stateEl.textContent = strokes.length + ' ruchów · ' + fmt(total);
-      hintEl.textContent = 'przytrzymaj znowu, żeby zetrzeć';
+      stateEl.textContent = tx(strokes.length + ' strokes · ' + fmt(total),
+                               strokes.length + ' ruchów · ' + fmt(total));
+      hintEl.textContent = tx('hold again to wipe it', 'przytrzymaj znowu, żeby zetrzeć');
     }
   }
 
@@ -565,7 +601,8 @@
         }
         state = 'aborted';
         setState();
-        stateEl.textContent = 'puściłeś przy ' + curK + '. z ' + strokes.length + ' · ' + fmt(held);
+        stateEl.textContent = tx('released at stroke ' + curK + ' of ' + strokes.length + ' · ' + fmt(held),
+                                 'puściłeś przy ' + curK + '. z ' + strokes.length + ' · ' + fmt(held));
       }
     }
   }

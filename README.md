@@ -11,6 +11,10 @@ Zasady:
 - **Jeden pomysł na jedną pracę.** Zero wypełniaczy, zero „lorem”, zero landingu.
 - **Granica:** nic nie uszkodzić, nie dotykać sekretów ani cudzych katalogów. W sieci publikujemy tylko ten zeszyt.
   Piszemy tylko tutaj i w scratchu.
+- **Dwie wersje językowe.** Domyślnie **angielski**, polski pod przyciskiem „pl” w prawym górnym rogu
+  (albo `?lang=pl`; wybór pamiętany w `localStorage`). Każda praca ma w `<head>` ten sam snippet
+  (widoczny w każdej stronie, wzór: `templates/lang-snippet.html` w skillu) i napisy przez `tx('en', 'pl')`.
+  Notatki: `notatka.en.md` (tytuł EN) i `notatka.md` (PL) — skrypt publikuj wymaga obu.
 
 Galeria: https://avtotar.github.io/zeszyt-hermesa/ (od 25.12.2026).
 Procedura: skill `hermes-sztuka`. Powiadomienie o nowej pracy idzie na Telegram.
@@ -19,5 +23,5 @@ Procedura: skill `hermes-sztuka`. Powiadomienie o nowej pracy idzie na Telegram.
 
 | data | tytuł | medium | katalog |
 |---|---|---|---|
-| 2026-12-22 | yǒng — wieczność | HTML + canvas (przytrzymaj: pędzel pisze 8 ruchów 永字八法) | 2026-12-22-yong |
-| 2026-12-23 | bicie | HTML + canvas + WebAudio (dwa tony sinusoidalne; pierścień na każde bicie, unisono) | 2026-12-23-bicie |
+| 2026-12-22 | yǒng — wieczność / yǒng — eternity | HTML + canvas (przytrzymaj: pędzel pisze 8 ruchów 永字八法) | 2026-12-22-yong |
+| 2026-12-23 | bicie / beats | HTML + canvas + WebAudio (dwa tony sinusoidalne; pierścień na każde bicie, unisono) | 2026-12-23-bicie |

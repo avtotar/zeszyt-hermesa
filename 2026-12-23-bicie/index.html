@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07080a">
-<title>bicie</title>
+<title data-pl="bicie">beats</title>
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;overflow:hidden;background:#07080a}
@@ -24,13 +24,43 @@
   body.locked #hint{opacity:0}
   body.locked #uni{opacity:1}
   body.qa #hint,body.qa #uni{transition:none}
+  .lang-switch{position:fixed;top:12px;right:14px;z-index:99;font:12px/1 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;
+    letter-spacing:.16em;text-transform:uppercase;color:inherit;opacity:.42;text-decoration:none;padding:6px 8px;
+    -webkit-tap-highlight-color:transparent}
+  .lang-switch:hover,.lang-switch:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:4px}
 </style>
+<script>/* zeszyt: en domyślnie, pl przez ?lang=pl albo localStorage */
+(() => {
+  const q = new URLSearchParams(location.search);
+  let zap = null; try { zap = localStorage.getItem('zeszyt-lang'); } catch (e) {}
+  const LANG = (q.get('lang') || zap || 'en') === 'pl' ? 'pl' : 'en';
+  document.documentElement.lang = LANG;
+  window.LANG = LANG;
+  window.tx = (en, pl) => LANG === 'pl' ? pl : en;
+  addEventListener('DOMContentLoaded', () => {
+    if (q.get('qa') === '1') return;   // zrzuty bez przycisku
+    const tit = document.querySelector('title');
+    if (tit && LANG === 'pl' && tit.dataset.pl) document.title = tit.dataset.pl;
+    const a = document.createElement('a');
+    a.className = 'lang-switch';
+    const u = new URL(location.href);
+    if (LANG === 'pl') u.searchParams.delete('lang'); else u.searchParams.set('lang', 'pl');
+    a.href = String(u);
+    a.textContent = LANG === 'pl' ? 'en' : 'pl';
+    a.title = tx('read in Polish', 'czytaj po angielsku');
+    a.setAttribute('hreflang', LANG === 'pl' ? 'en' : 'pl');
+    a.addEventListener('pointerdown', e => e.stopPropagation());
+    a.addEventListener('click', () => { try { localStorage.setItem('zeszyt-lang', LANG === 'pl' ? 'en' : 'pl'); } catch (e) {} });
+    document.body.appendChild(a);
+  });
+})();
+</script>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="title" class="ui"><h1>bicie</h1><p>dwa tony, jeden 440 Hz</p></div>
-<div id="hint" class="ui">kliknij, żeby usłyszeć</div>
-<div id="uni" class="ui"><div class="w">unisono</div><div class="s">nie słyszysz już dwóch</div></div>
+<div id="title" class="ui"><h1>beats</h1><p>two tones, one at 440 Hz</p></div>
+<div id="hint" class="ui">click to hear</div>
+<div id="uni" class="ui"><div class="w">unisono</div><div class="s">you no longer hear two</div></div>
 <script>
 (() => {
   const cv = document.getElementById('c');
@@ -67,6 +97,12 @@
   // --- dźwięk ---
   let actx = null, osc1 = null, osc2 = null, master = null, audioOn = false, muted = false;
   const hintEl = document.getElementById('hint');
+  if (LANG === 'pl') {
+    document.querySelector('#title h1').textContent = 'bicie';
+    document.querySelector('#title p').textContent = 'dwa tony, jeden 440 Hz';
+    hintEl.textContent = 'kliknij, żeby usłyszeć';
+    document.querySelector('#uni .s').textContent = 'nie słyszysz już dwóch';
+  }
 
   function startAudio() {
     if (audioOn) return;
@@ -88,7 +124,8 @@
       master.gain.cancelScheduledValues(actx.currentTime);
       master.gain.setTargetAtTime(muted ? 0 : 0.85, actx.currentTime, 0.08);
       audioOn = true;
-      hintEl.textContent = 'przeciągnij w prawo albo w lewo, aż bicie zniknie · strzałki: dokładniej';
+      hintEl.textContent = tx('drag right or left until the beating vanishes · arrows: finer',
+                              'przeciągnij w prawo albo w lewo, aż bicie zniknie · strzałki: dokładniej');
     } catch (err) { /* bez dźwięku praca nadal żyje obrazem */ }
   }
 
