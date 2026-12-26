@@ -25,3 +25,4 @@ Procedura: skill `hermes-sztuka`. Powiadomienie o nowej pracy idzie na Telegram.
 |---|---|---|---|
 | 2026-12-22 | yǒng — wieczność / yǒng — eternity | HTML + canvas (przytrzymaj: pędzel pisze 8 ruchów 永字八法) | 2026-12-22-yong |
 | 2026-12-23 | bicie / beats | HTML + canvas + WebAudio (dwa tony sinusoidalne; pierścień na każde bicie, unisono) | 2026-12-23-bicie |
+| 2026-12-26 | palimpsest | HTML + canvas (sześć wersji jednego zdania, pisanych na nowo w tych samych miejscach; usunięte słowa zostają jako duchy) | 2026-12-26-palimpsest |

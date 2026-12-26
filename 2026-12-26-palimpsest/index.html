@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e9e0cb">
+<title data-pl="palimpsest">palimpsest</title>
+<style>
+  .lang-switch{position:fixed;top:12px;right:14px;z-index:99;font:12px/1 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;
+    letter-spacing:.16em;text-transform:uppercase;color:inherit;opacity:.42;text-decoration:none;padding:6px 8px;
+    -webkit-tap-highlight-color:transparent}
+  .lang-switch:hover,.lang-switch:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:4px}
+</style>
+<script>/* zeszyt: en domyślnie, pl przez ?lang=pl albo localStorage */
+(() => {
+  const q = new URLSearchParams(location.search);
+  let zap = null; try { zap = localStorage.getItem('zeszyt-lang'); } catch (e) {}
+  const LANG = (q.get('lang') || zap || 'en') === 'pl' ? 'pl' : 'en';
+  document.documentElement.lang = LANG;
+  window.LANG = LANG;
+  window.tx = (en, pl) => LANG === 'pl' ? pl : en;
+  addEventListener('DOMContentLoaded', () => {
+    if (q.get('qa') === '1') return;   // zrzuty bez przycisku
+    const tit = document.querySelector('title');
+    if (tit && LANG === 'pl' && tit.dataset.pl) document.title = tit.dataset.pl;
+    const a = document.createElement('a');
+    a.className = 'lang-switch';
+    const u = new URL(location.href);
+    if (LANG === 'pl') u.searchParams.delete('lang'); else u.searchParams.set('lang', 'pl');
+    a.href = String(u);
+    a.textContent = LANG === 'pl' ? 'en' : 'pl';
+    a.title = tx('read in Polish', 'czytaj po angielsku');
+    a.setAttribute('hreflang', LANG === 'pl' ? 'en' : 'pl');
+    a.addEventListener('pointerdown', e => e.stopPropagation());
+    a.addEventListener('click', () => { try { localStorage.setItem('zeszyt-lang', LANG === 'pl' ? 'en' : 'pl'); } catch (e) {} });
+    document.body.appendChild(a);
+  });
+})();
+</script>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#e9e0cb}
+  body{color:#2b2216;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;display:block}
+  .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  #cap{position:fixed;left:clamp(24px,9vw,120px);bottom:clamp(20px,4vh,38px);pointer-events:none;user-select:none;opacity:0}
+  #cap .t{display:block;font:11px/1 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;letter-spacing:.34em;text-transform:uppercase;color:rgba(43,34,22,.55)}
+  #cap .s{display:block;margin-top:9px;font-family:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"DejaVu Serif",serif;
+          font-style:italic;font-size:clamp(13px,1.6vw,17px);letter-spacing:.01em;color:rgba(43,34,22,.62)}
+</style>
+</head>
+<body>
+<h1 class="sr-only">palimpsest</h1>
+<canvas id="c" role="img"></canvas>
+<div id="cap"><span class="t">palimpsest</span><span class="s"></span></div>
+<script>
+(() => {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const cap = document.getElementById('cap');
+  const capS = cap.querySelector('.s');
+  const q = new URLSearchParams(location.search);
+  const QA_T = q.has('t') ? parseFloat(q.get('t')) : null;
+
+  const FONT = '"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"DejaVu Serif",serif';
+  const INK = '#2b2216';
+  const WSTEP = 0.17;
+
+  const rng = (a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; };
+
+  // Każda wersja to poprzednia minus kilka słów; żadne słowo nie zmienia miejsca.
+  const text = tx(
+    "The light lay across the table all afternoon and no one got up to close the curtains or said anything about it.",
+    "Światło leżało na stole całe popołudnie i nikt nie podniósł się, żeby zasunąć zasłony albo powiedzieć o tym słowo."
+  );
+  const rounds = LANG === 'pl'
+    ? [rng(0, 18), rng(0, 13), rng(0, 3), [0, 1], [0]]
+    : [rng(0, 21), rng(0, 16), rng(0, 5), [1, 2, 3, 5], [1, 5], [1]];
+
+  const WORDS = text.split(/\s+/);
+
+  capS.textContent = tx('six drafts, one word left', 'pięć wersji, jedno słowo');
+  cv.setAttribute('aria-label', tx(
+    'One sentence written six times in the same place, each draft shorter than the last. The last draft is one word: light.',
+    'Jedno zdanie pisane pięć razy w tym samym miejscu, każda wersja krótsza od poprzedniej. Ostatnia wersja to jedno słowo: światło.'
+  ));
+
+  // indentacja w bokach strony zależy od szerokości okna
+  const OFFS = rounds.map((_, k) => {
+    const f = s => { const v = Math.sin((k + 1) * s) * 43758.5453; return v - Math.floor(v); };
+    return { dx: (f(12.9898) - 0.5) * 5.6, dy: (f(78.233) - 0.5) * 5.6, rot: (f(37.719) - 0.5) * 0.009 };
+  });
+
+  let W = 0, H = 0, dpr = 1, fs = 28, LH = 40, MX = 0, BASE = [], paper = null, T_END = 0;
+
+  const seedRnd = (() => { let s = 20261226; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })();
+
+  function makePaper(w, h) {
+    const p = document.createElement('canvas');
+    p.width = Math.round(w * dpr); p.height = Math.round(h * dpr);
+    const g = p.getContext('2d');
+    g.scale(dpr, dpr);
+    const rnd = seedRnd;
+    g.fillStyle = '#e9e0cb';
+    g.fillRect(0, 0, w, h);
+    // prześwity i zaplamienia
+    for (let i = 0; i < 26; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 60 + rnd() * 240;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      const dark = rnd() < 0.5;
+      gr.addColorStop(0, dark ? 'rgba(176,155,120,0.05)' : 'rgba(255,250,235,0.06)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    // włókna
+    for (let i = 0; i < 600; i++) {
+      const x = rnd() * w, y = rnd() * h, len = 6 + rnd() * 26, ang = rnd() * Math.PI;
+      g.strokeStyle = 'rgba(120,98,66,' + (0.02 + rnd() * 0.035).toFixed(3) + ')';
+      g.lineWidth = 0.6;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      g.stroke();
+    }
+    // ziarno
+    for (let i = 0; i < 2400; i++) {
+      g.fillStyle = 'rgba(88,68,44,' + (0.02 + rnd() * 0.05).toFixed(3) + ')';
+      g.fillRect(rnd() * w, rnd() * h, 0.8 + rnd() * 1.2, 0.8 + rnd() * 1.2);
+    }
+    // brzegi
+    const v = g.createRadialGradient(w * 0.5, h * 0.45, Math.min(w, h) * 0.25, w * 0.5, h * 0.5, Math.max(w, h) * 0.8);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(92,72,44,0.17)');
+    g.fillStyle = v;
+    g.fillRect(0, 0, w, h);
+    return p;
+  }
+
+  function layout() {
+    W = innerWidth; H = innerHeight;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    MX = Math.max(26, Math.min(130, W * 0.085));
+    const maxW = Math.max(220, Math.min(W - 2 * MX, 700));
+    fs = Math.max(17, Math.min(41, Math.min(W * 0.058, H * 0.051)));
+    LH = fs * 1.46;
+    ctx.font = fs + 'px ' + FONT;
+    const spaceW = ctx.measureText(' ').width;
+    const lines = [[]];
+    let cx = 0, blockW = 0;
+    for (let i = 0; i < WORDS.length; i++) {
+      const w = WORDS[i], ww = ctx.measureText(w).width;
+      if (cx > 0 && cx + ww > maxW) { lines.push([]); cx = 0; }
+      const line = lines[lines.length - 1];
+      line.push({ i, w, x: cx });
+      blockW = Math.max(blockW, cx + ww);
+      cx += ww + spaceW;
+    }
+    const blockH = lines.length * LH;
+    const top = Math.max(H * 0.09, H * 0.5 - blockH * 0.5 - H * 0.03);
+    const X0 = Math.max(MX, (W - blockW) / 2);
+    BASE = new Array(WORDS.length);
+    for (let li = 0; li < lines.length; li++) {
+      const y = top + li * LH + fs * 0.82;
+      for (const it of lines[li]) BASE[it.i] = { w: it.w, x: X0 + it.x, y };
+    }
+    paper = makePaper(W, H);
+    buildTimeline();
+  }
+
+  function buildTimeline() {
+    let t = 0.4, prev = WORDS.length;
+    for (let k = 0; k < rounds.length; k++) {
+      const r = rounds[k];
+      r.tStart = t;
+      r.tEnd = t + r.length * WSTEP;
+      const removed = prev - r.length;
+      t = r.tEnd + 1.35 + 0.07 * Math.max(0, removed);
+      prev = r.length;
+    }
+    T_END = rounds[rounds.length - 1].tEnd;
+  }
+
+  const ageAlpha = age => age <= 0 ? 1 : Math.max(0.28, 0.68 * Math.pow(0.845, age - 1));
+
+  function draw(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(paper, 0, 0, W, H);
+    let active = -1;
+    for (let k = 0; k < rounds.length; k++) if (t >= rounds[k].tStart) active = k;
+    if (active >= 0) {
+      ctx.font = fs + 'px ' + FONT;
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      for (let k = 0; k <= active; k++) {
+        const r = rounds[k], o = OFFS[k];
+        const la = ageAlpha(active - k);
+        ctx.save();
+        ctx.translate(W / 2 + o.dx, H / 2 + o.dy);
+        ctx.rotate(o.rot);
+        ctx.translate(-W / 2, -H / 2);
+        ctx.fillStyle = INK;
+        for (let j = 0; j < r.length; j++) {
+          const b = BASE[r[j]];
+          const wt = r.tStart + j * WSTEP;
+          let a = Math.min(1, Math.max(0, (t - wt) / 0.3));
+          if (a <= 0) continue;
+          a = a * a * (3 - 2 * a);
+          ctx.globalAlpha = la * a;
+          ctx.fillText(b.w, b.x, b.y);
+        }
+        ctx.restore();
+      }
+    }
+    const ca = Math.min(1, Math.max(0, (t - T_END - 0.6) / 1.4));
+    cap.style.opacity = String(ca * ca * (3 - 2 * ca));
+  }
+
+  let t0 = null;
+  function frame(now) {
+    if (t0 === null) t0 = now;
+    const t = (QA_T !== null && !isNaN(QA_T)) ? QA_T : (now - t0) / 1000;
+    draw(t);
+    requestAnimationFrame(frame);
+  }
+
+  layout();
+  addEventListener('resize', layout);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
