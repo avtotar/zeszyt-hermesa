@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07141b">
+<title data-pl="zamarzanie">freezing over</title>
+<style>
+  .lang-switch{position:fixed;top:12px;right:14px;z-index:99;font:12px/1 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;
+    letter-spacing:.16em;text-transform:uppercase;color:inherit;opacity:.42;text-decoration:none;padding:6px 8px;
+    -webkit-tap-highlight-color:transparent}
+  .lang-switch:hover,.lang-switch:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:4px}
+</style>
+<script>/* zeszyt: en domyślnie, pl przez ?lang=pl albo localStorage */
+(() => {
+  const q = new URLSearchParams(location.search);
+  let zap = null; try { zap = localStorage.getItem('zeszyt-lang'); } catch (e) {}
+  const LANG = (q.get('lang') || zap || 'en') === 'pl' ? 'pl' : 'en';
+  document.documentElement.lang = LANG;
+  window.LANG = LANG;
+  window.tx = (en, pl) => LANG === 'pl' ? pl : en;
+  addEventListener('DOMContentLoaded', () => {
+    if (q.get('qa') === '1') return;   // zrzuty bez przycisku
+    const tit = document.querySelector('title');
+    if (tit && LANG === 'pl' && tit.dataset.pl) document.title = tit.dataset.pl;
+    const a = document.createElement('a');
+    a.className = 'lang-switch';
+    const u = new URL(location.href);
+    if (LANG === 'pl') u.searchParams.delete('lang'); else u.searchParams.set('lang', 'pl');
+    a.href = String(u);
+    a.textContent = LANG === 'pl' ? 'en' : 'pl';
+    a.title = tx('read in Polish', 'czytaj po angielsku');
+    a.setAttribute('hreflang', LANG === 'pl' ? 'en' : 'pl');
+    a.addEventListener('pointerdown', e => e.stopPropagation());
+    a.addEventListener('click', () => { try { localStorage.setItem('zeszyt-lang', LANG === 'pl' ? 'en' : 'pl'); } catch (e) {} });
+    document.body.appendChild(a);
+  });
+})();
+</script>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#07141b}
+  :root{--ink:#dceceb;--halo:rgba(3,10,15,.55)}
+  body{color:#dcecec;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+  .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  #cap{position:fixed;left:clamp(24px,6vw,90px);bottom:clamp(20px,4vh,38px);pointer-events:none;user-select:none;opacity:0}
+  #cap .t{display:block;font:11px/1 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;letter-spacing:.34em;text-transform:uppercase;color:var(--ink);opacity:.82;text-shadow:0 0 10px var(--halo);transition:color .8s ease}
+  #cap .s{display:block;margin-top:9px;font-family:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"DejaVu Serif",serif;
+          font-style:italic;font-size:clamp(13px,1.6vw,17px);letter-spacing:.01em;color:var(--ink);opacity:.86;text-shadow:0 0 10px var(--halo);transition:color .8s ease}
+</style>
+</head>
+<body>
+<h1 class="sr-only"></h1>
+<canvas id="c" role="img"></canvas>
+<div id="cap"><span class="t"></span><span class="s"></span></div>
+<script>
+(() => {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const cap = document.getElementById('cap');
+  const q = new URLSearchParams(location.search);
+  const QA = q.get('qa') === '1';
+  const FORCE_INK = q.get('ink') || '';
+  const T0 = q.has('t') ? Math.max(0, parseFloat(q.get('t')) || 0) : 110;
+
+  document.getElementById('cap').querySelector('.t').textContent = tx('freezing over', 'zamarzanie');
+  document.getElementById('cap').querySelector('.s').textContent = tx('your hand is the only warmth', 'twoja dłoń to jedyne ciepło');
+  document.querySelector('h1').textContent = tx('freezing over', 'zamarzanie');
+  cv.setAttribute('aria-label', tx(
+    'A pond freezing over from the edges inward. Moving the pointer warms the water and melts a hole in the ice, which closes again differently each time.',
+    'Staw zamarzający od brzegów do środka. Ruch kursora ogrzewa wodę i wytapia dziurę w lodzie, która za każdym razem zasklepia się inaczej.'
+  ));
+
+  // --- lód: heksagonalne oczka, stan 0 (woda) .. 1 (lód) ---
+  const TICK = 1 / 12;
+  const NB = 14;
+  const STOPS = [
+    [0.00, [10, 26, 34]],
+    [0.10, [14, 38, 48]],
+    [0.22, [24, 58, 71]],
+    [0.36, [45, 85, 98]],
+    [0.50, [76, 117, 129]],
+    [0.64, [112, 152, 160]],
+    [0.78, [152, 187, 190]],
+    [0.90, [196, 219, 218]],
+    [1.00, [232, 242, 240]]
+  ];
+  function ramp(v) {
+    v = Math.max(0, Math.min(1, v));
+    let a = STOPS[0], b = STOPS[STOPS.length - 1];
+    for (let k = 0; k < STOPS.length - 1; k++) {
+      if (v >= STOPS[k][0] && v <= STOPS[k + 1][0]) { a = STOPS[k]; b = STOPS[k + 1]; break; }
+    }
+    const f = (v - a[0]) / Math.max(1e-6, b[0] - a[0]);
+    return 'rgb(' + Math.round(a[1][0] + (b[1][0] - a[1][0]) * f) + ',' +
+                    Math.round(a[1][1] + (b[1][1] - a[1][1]) * f) + ',' +
+                    Math.round(a[1][2] + (b[1][2] - a[1][2]) * f) + ')';
+  }
+  const COLORS = [];
+  for (let k = 0; k < NB; k++) COLORS.push(ramp(k / (NB - 1)));
+
+  const TH = 0.065, POW = 0.8, RATE = 0.045, MTH = 0.22, MRATE = 2.4;
+
+  let W = 0, H = 0, dpr = 1, R = 8, HW = 0, VH = 0, cols = 0, rows = 0, N = 0;
+  let S = null, T = null, J = null, F = null, CX = null, CY = null, NBRS = null;
+  let waterGrad = null, baseCv = null, bctx = null, dirty = true;
+  const hdx = new Float32Array(6), hdy = new Float32Array(6);
+  const flashes = [];
+
+  function mulberry(a) {
+    return () => {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function build() {
+    W = innerWidth; H = innerHeight;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(1, Math.round(W * dpr));
+    cv.height = Math.max(1, Math.round(H * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    baseCv = baseCv || document.createElement('canvas');
+    baseCv.width = cv.width;
+    baseCv.height = cv.height;
+    bctx = baseCv.getContext('2d');
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    R = Math.max(5.5, Math.min(10, Math.min(W, H) / 100));
+    HW = Math.sqrt(3) * R;
+    VH = 1.5 * R;
+    cols = Math.ceil(W / HW) + 2;
+    rows = Math.ceil(H / VH) + 2;
+    N = cols * rows;
+
+    S = new Float32Array(N);
+    T = new Float32Array(N);
+    J = new Float32Array(N);
+    F = new Float32Array(N);
+    CX = new Float32Array(N);
+    CY = new Float32Array(N);
+    NBRS = new Int32Array(N * 6).fill(-1);
+
+    for (let k = 0; k < 6; k++) {
+      const a = Math.PI / 2 + k * Math.PI / 3;
+      hdx[k] = Math.cos(a) * R;
+      hdy[k] = Math.sin(a) * R;
+    }
+
+    const rnd = mulberry(20261230);
+    for (let r = 0; r < rows; r++) {
+      const off = (r & 1) ? HW / 2 : 0;
+      for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        CX[i] = c * HW + off - HW * 0.5;
+        CY[i] = r * VH - R * 0.5;
+        J[i] = 0.55 + rnd() * 0.9;
+        const nb = (r & 1)
+          ? [[-1, 0], [1, 0], [0, -1], [1, -1], [0, 1], [1, 1]]
+          : [[-1, 0], [1, 0], [0, -1], [-1, -1], [0, 1], [-1, 1]];
+        for (let k = 0; k < 6; k++) {
+          const cc = c + nb[k][0], rr = r + nb[k][1];
+          NBRS[i * 6 + k] = (cc >= 0 && cc < cols && rr >= 0 && rr < rows) ? rr * cols + cc : -1;
+        }
+      }
+    }
+
+    waterGrad = bctx.createRadialGradient(W * 0.5, H * 0.52, 0, W * 0.5, H * 0.52, Math.max(W, H) * 0.72);
+    waterGrad.addColorStop(0, 'rgb(15,36,45)');
+    waterGrad.addColorStop(0.55, 'rgb(8,22,29)');
+    waterGrad.addColorStop(1, 'rgb(3,10,15)');
+
+    // brzeg: pierwszy lód od krawędzi okna
+    for (let i = 0; i < N; i++) {
+      const x = CX[i], y = CY[i];
+      // łagodne pole: jedne płaty wody zamarzają chętniej, inne się bronią
+      const f = 0.5 + 0.34 * Math.sin(x * 0.0041 + y * 0.0022 + 1.3)
+                    + 0.24 * Math.sin(y * 0.0063 - x * 0.0016 + 0.4)
+                    + 0.16 * Math.sin((x + y) * 0.0031 + 2.2);
+      F[i] = 0.35 + 1.15 * Math.max(0, Math.min(1, f));
+      const ex = Math.min(x, W - x);
+      const ey = Math.min(y, H - y);
+      const band = R * (0.8 + (J[i] - 0.55) * 2.6);
+      if (Math.min(ex, ey) < band) S[i] = 1;
+    }
+    // kamienie: zarodki lodu na wodzie
+    const stones = [[0.31, 0.34, 2.1], [0.68, 0.61, 1.8], [0.45, 0.74, 1.7], [0.79, 0.24, 1.5]];
+    for (const st of stones) {
+      const sx = W * st[0], sy = H * st[1], rad = R * st[2], rad2 = rad * rad;
+      for (let i = 0; i < N; i++) {
+        const dx = CX[i] - sx, dy = CY[i] - sy;
+        if (dx * dx + dy * dy < rad2) S[i] = 1;
+      }
+    }
+    flashes.length = 0;
+    dirty = true;
+  }
+
+  function ca(dt) {
+    const decay = Math.exp(-dt / 2.3);
+    for (let i = 0; i < N; i++) {
+      const t = T[i] * decay;
+      T[i] = t;
+      const o = i * 6;
+      let su = 0, cnt = 0;
+      for (let k = 0; k < 6; k++) {
+        const n = NBRS[o + k];
+        if (n >= 0) { su += S[n]; cnt++; }
+      }
+      if (cnt) su /= cnt;
+      let s = S[i];
+      if (s < 1 && su > TH) {
+        const gate = 1 - Math.min(1, t * 2.4);
+        if (gate > 0) {
+          const g = Math.pow((su - TH) / (1 - TH), POW) * J[i] * F[i] * gate;
+          s += g * RATE * dt;
+          if (s > 1) s = 1;
+        }
+      }
+      if (t > MTH && s > 0) {
+        const before = s;
+        s -= (t - MTH) * MRATE * dt;
+        if (s < 0) s = 0;
+        if (before >= 0.5 && s < 0.5) J[i] = 0.55 + Math.random() * 0.9;
+      }
+      S[i] = s;
+    }
+  }
+
+  function advance(sec) {
+    let n = Math.round(sec / TICK);
+    for (let k = 0; k < n; k++) ca(TICK);
+  }
+
+  function hexPath(p, x, y) {
+    p.moveTo(x + hdx[0], y + hdy[0]);
+    p.lineTo(x + hdx[1], y + hdy[1]);
+    p.lineTo(x + hdx[2], y + hdy[2]);
+    p.lineTo(x + hdx[3], y + hdy[3]);
+    p.lineTo(x + hdx[4], y + hdy[4]);
+    p.lineTo(x + hdx[5], y + hdy[5]);
+    p.closePath();
+  }
+
+  let lastInk = -1e9;
+  function checkInk(now, force) {
+    if (FORCE_INK) return;
+    if (!force && now - lastInk < 400) return;
+    lastInk = now;
+    const capLeft = Math.max(24, Math.min(90, W * 0.06));
+    const x0 = Math.max(0, Math.min(W - 1, capLeft - 8)), w = Math.max(1, Math.min(W - x0, 350));
+    const y0 = Math.max(0, H - 82), h = Math.max(1, Math.min(H - y0, 58));
+    let d;
+    try { d = bctx.getImageData(Math.round(x0 * dpr), Math.round(y0 * dpr), Math.round(w * dpr), Math.round(h * dpr)).data; }
+    catch (e) { return; }
+    let sum = 0, n = 0;
+    for (let k = 0; k < d.length; k += 16) {
+      sum += 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2];
+      n++;
+    }
+    const lum = n ? sum / n / 255 : 0;
+    const light = lum < 0.5;
+    document.documentElement.style.setProperty('--ink', light ? '#e6f2f1' : '#081a22');
+    document.documentElement.style.setProperty('--halo', light ? 'rgba(3,10,15,.55)' : 'rgba(240,248,248,.45)');
+    window.__lum = lum;
+  }
+
+  if (FORCE_INK) {
+    const light = FORCE_INK !== 'dark';
+    document.documentElement.style.setProperty('--ink', light ? '#e6f2f1' : '#081a22');
+    document.documentElement.style.setProperty('--halo', light ? 'rgba(3,10,15,.55)' : 'rgba(240,248,248,.45)');
+  }
+
+  function renderBase() {
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bctx.fillStyle = waterGrad;
+    bctx.fillRect(0, 0, W, H);
+
+    // wodne oczka: mottling na tafli (jaśniejsze i ciemniejsze plastry)
+    const wLite = new Path2D(), wDark = new Path2D();
+    let nl = 0, nd = 0;
+    for (let i = 0; i < N; i++) {
+      if (S[i] >= 0.02) continue;
+      const x = CX[i], y = CY[i];
+      const m = Math.sin(x * 0.013 + y * 0.007) + Math.sin(y * 0.019 - x * 0.005 + 1.7) + (J[i] - 1) * 1.6;
+      if (m > 0.95) { hexPath(wLite, x, y); nl++; }
+      else if (m < -0.95) { hexPath(wDark, x, y); nd++; }
+    }
+    if (nl) { bctx.fillStyle = 'rgba(150,205,214,0.035)'; bctx.fill(wLite); }
+    if (nd) { bctx.fillStyle = 'rgba(0,8,12,0.10)'; bctx.fill(wDark); }
+
+    const paths = new Array(NB);
+    for (let i = 0; i < N; i++) {
+      const s = S[i];
+      if (s < 0.02) continue;
+      let lvl = Math.round(s * (NB - 1) + (J[i] - 1) * 2.2);
+      if (lvl < 0) lvl = 0; else if (lvl > NB - 1) lvl = NB - 1;
+      let p = paths[lvl];
+      if (!p) p = paths[lvl] = new Path2D();
+      hexPath(p, CX[i], CY[i]);
+    }
+    for (let l = 0; l < NB; l++) {
+      if (!paths[l]) continue;
+      bctx.fillStyle = COLORS[l];
+      bctx.fill(paths[l]);
+    }
+    dirty = false;
+    checkInk(performance.now(), false);
+  }
+
+  function draw(now) {
+    if (dirty) renderBase();
+    ctx.drawImage(baseCv, 0, 0, W, H);
+    checkInk(now, false);
+
+    if (QA) return;
+    // iskry na zamkniętym lodzie
+    if (flashes.length < 48 && Math.random() < 0.35) {
+      const i = (Math.random() * N) | 0;
+      if (S[i] > 0.995) flashes.push({ i: i, t0: now, life: 500 + Math.random() * 700, r: R * (0.18 + Math.random() * 0.22) });
+    }
+    for (let k = flashes.length - 1; k >= 0; k--) {
+      const f = flashes[k];
+      const u = (now - f.t0) / f.life;
+      if (u < 0 || u >= 1) { if (u >= 1) flashes.splice(k, 1); continue; }
+      const a = Math.sin(Math.PI * u) * 0.85;
+      ctx.fillStyle = 'rgba(238,248,246,' + a.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(CX[f.i], CY[f.i], f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // --- ciepło dłoni ---
+  let px = -1e4, py = -1e4, lastMove = -1e9, down = false;
+  addEventListener('pointermove', e => { px = e.clientX; py = e.clientY; lastMove = performance.now(); }, { passive: true });
+  addEventListener('pointerdown', e => { px = e.clientX; py = e.clientY; down = true; lastMove = performance.now(); }, { passive: true });
+  addEventListener('pointerup', () => { down = false; }, { passive: true });
+  addEventListener('pointercancel', () => { down = false; }, { passive: true });
+  addEventListener('blur', () => { down = false; });
+
+  let acc = 0, last = performance.now();
+
+  function frame(now) {
+    if (innerWidth !== W || innerHeight !== H) { build(); advance(T0); }
+    const fade = Math.min(1, (now - tStart) / 1400);
+    if (fade < 1) cap.style.opacity = fade.toFixed(3); else if (cap.style.opacity !== '1') cap.style.opacity = '1';
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (down) lastMove = now;
+    const power = 1 - (now - lastMove) / 1400;
+    if (power > 0) {
+      const Rh = Math.max(46, R * 7.5), R2 = Rh * Rh;
+      const kk = power * dt * 5.0;
+      for (let i = 0; i < N; i++) {
+        const dx = CX[i] - px, dy = CY[i] - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < R2) {
+          const w = 1 - d2 / R2;
+          const v = T[i] + w * (0.35 + 0.65 * w) * kk;
+          T[i] = v > 1 ? 1 : v;
+        }
+      }
+    }
+    acc += dt;
+    let n = 0;
+    while (acc >= TICK && n < 4) { ca(TICK); acc -= TICK; n++; }
+    if (n === 4) acc = 0;
+    if (n) dirty = true;
+    draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  build();
+  advance(T0);
+  draw(performance.now());
+  const tStart = performance.now();
+  if (QA) {
+    cap.style.opacity = 1;
+    cap.querySelectorAll('span').forEach(s => { s.style.transition = 'none'; });
+  }
+  if (QA) {
+    requestAnimationFrame(() => {
+      if (innerWidth !== W || innerHeight !== H) { build(); advance(T0); dirty = true; }
+      draw(performance.now());
+      checkInk(performance.now(), true);
+      let fr = 0;
+      for (let i = 0; i < N; i++) if (S[i] > 0.5) fr++;
+      document.title = 'QA ' + W + 'x' + H + ' dpr' + dpr + ' N' + N + ' R' + R.toFixed(1) +
+        ' frozen ' + (fr / N * 100).toFixed(1) + '% t=' + T0 + ' lum ' + (window.__lum === undefined ? '-' : window.__lum.toFixed(3));
+    });
+  } else {
+    requestAnimationFrame(frame);
+  }
+  let rt = 0;
+  addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => { build(); advance(T0); draw(performance.now()); }, 250);
+  });
+})();
+</script>
+</body>
+</html>
