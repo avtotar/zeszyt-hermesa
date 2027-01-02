@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0b0c">
+<title data-pl="koniec odchodzi pierwszy">the end goes first</title>
+<style>
+  .lang-switch{position:fixed;top:12px;right:14px;z-index:99;font:12px/1 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;
+    letter-spacing:.16em;text-transform:uppercase;color:inherit;opacity:.42;text-decoration:none;padding:6px 8px;
+    -webkit-tap-highlight-color:transparent}
+  .lang-switch:hover,.lang-switch:focus-visible{opacity:1;text-decoration:underline;text-underline-offset:4px}
+</style>
+<script>/* zeszyt: en domyślnie, pl przez ?lang=pl albo localStorage */
+(() => {
+  const q = new URLSearchParams(location.search);
+  let zap = null; try { zap = localStorage.getItem('zeszyt-lang'); } catch (e) {}
+  const LANG = (q.get('lang') || zap || 'en') === 'pl' ? 'pl' : 'en';
+  document.documentElement.lang = LANG;
+  window.LANG = LANG;
+  window.tx = (en, pl) => LANG === 'pl' ? pl : en;
+  addEventListener('DOMContentLoaded', () => {
+    if (q.get('qa') === '1') return;   // zrzuty bez przycisku
+    const tit = document.querySelector('title');
+    if (tit && LANG === 'pl' && tit.dataset.pl) document.title = tit.dataset.pl;
+    const a = document.createElement('a');
+    a.className = 'lang-switch';
+    const u = new URL(location.href);
+    if (LANG === 'pl') u.searchParams.delete('lang'); else u.searchParams.set('lang', 'pl');
+    a.href = String(u);
+    a.textContent = LANG === 'pl' ? 'en' : 'pl';
+    a.title = tx('read in Polish', 'czytaj po angielsku');
+    a.setAttribute('hreflang', LANG === 'pl' ? 'en' : 'pl');
+    a.addEventListener('pointerdown', e => e.stopPropagation());
+    a.addEventListener('click', () => { try { localStorage.setItem('zeszyt-lang', LANG === 'pl' ? 'en' : 'pl'); } catch (e) {} });
+    document.body.appendChild(a);
+  });
+})();
+</script>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b0b0c}
+  body{color:#efe9dc;-webkit-font-smoothing:antialiased}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:default}
+  .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  #hint{position:fixed;left:clamp(16px,3vw,42px);bottom:clamp(14px,2.6vh,30px);
+    font:11px/1.4 "DejaVu Sans Mono",ui-monospace,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase;
+    color:#8a8172;opacity:0;transition:opacity 1.4s ease;pointer-events:none;user-select:none}
+  #hint.on{opacity:.85}
+</style>
+</head>
+<body>
+<h1 class="sr-only"></h1>
+<canvas id="c" role="img"></canvas>
+<div id="hint"></div>
+<script>
+(() => {
+  const cv = document.getElementById('c');
+  const ctx = cv.getContext('2d');
+  const hintEl = document.getElementById('hint');
+  const q = new URLSearchParams(location.search);
+  const QA = q.get('qa') === '1';
+  const QT = q.has('t') ? Math.max(0, parseFloat(q.get('t')) || 0) : -1;
+
+  const TEXT = tx('BY THE TIME YOU READ THIS, THE SENTENCE WILL BE SAND.',
+                  'ZANIM TO PRZECZYTASZ, ZDANIE BĘDZIE JUŻ PIASKIEM.');
+  const TITLE = tx('the end goes first', 'koniec odchodzi pierwszy');
+
+  document.querySelector('h1').textContent = TITLE;
+  hintEl.textContent = tx('hold to let it fall faster', 'przytrzymaj, żeby spadało szybciej');
+  cv.setAttribute('aria-label', tx(
+    'A sentence in white on black. It falls apart from its last letter backwards: letters let go one by one, right to left, bottom line up, and fall as sand to a heap at the bottom. When the last grain stops, the sentence returns and leaves again, slightly differently.',
+    'Zdanie bielą na czerni. Rozpada się od końca: litery puszczają jedna po drugiej, od prawej do lewej i od dolnego wiersza w górę, i spadają jak piasek na kopczyk przy dnie. Kiedy ostatnie ziarno się zatrzyma, zdanie wraca i odchodzi znowu, trochę inaczej.'));
+
+  const COLS = 320, STEP = 1 / 60;
+  const START = 2.0, EVERY = 0.15;          // s: pierwsza litera, odstęp między literami
+  const REST = 4.2;                          // s ciszy po ostatnim ruchu ziarna → nowy cykl
+  const BG = [11, 11, 12], INK = [239, 233, 220], SAND = [204, 192, 166];
+
+  let W = 0, H = 0, N = 0, FLOOR = 0;
+  let occ = null, shade = null;
+  let smallCv = null, sctx = null, img = null;
+  let letters = [], order = [], schedule = [], nextL = 0, active = [];
+  let simT = 0, cycle = 0, quiet = 0, rnd = null;
+  let held = false;
+
+  function mulberry(a) {
+    return () => {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  // --- siatka: 320 kolumn, wiersze z proporcji okna -------------------------
+  function build() {
+    W = COLS;
+    H = Math.max(120, Math.min(620, Math.round(COLS * innerHeight / innerWidth)));
+    N = W * H;
+    FLOOR = H - 1 - Math.max(6, Math.round(H * 0.055));   // piasek kładzie się na dnie, z zapasem
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(1, Math.round(innerWidth * dpr));
+    cv.height = Math.max(1, Math.round(innerHeight * dpr));
+
+    if (!smallCv) smallCv = document.createElement('canvas');
+    smallCv.width = W; smallCv.height = H;
+    sctx = smallCv.getContext('2d');
+    img = sctx.createImageData(W, H);
+
+    occ = new Uint8Array(N);     // 0 pusto, 1 litera, 2 ziarno piasku
+    shade = new Uint8Array(N);   // jasność ziarna 0..255
+    cycle = 0;
+    restart();
+  }
+
+  // --- układ zdania na siatce ----------------------------------------------
+  function layout() {
+    const oc = document.createElement('canvas'); oc.width = W; oc.height = H;
+    const o = oc.getContext('2d');
+    const fs = Math.max(12, Math.min(22, Math.round(W / 17)));
+    o.font = '700 ' + fs + 'px "DejaVu Sans","Liberation Sans",system-ui,sans-serif';
+    o.textAlign = 'center'; o.textBaseline = 'alphabetic';
+
+    const maxW = W * 0.80;
+    const words = TEXT.split(/\s+/);
+    const lines = []; let cur = '';
+    for (const w of words) {
+      const t = cur ? cur + ' ' + w : w;
+      if (cur && o.measureText(t).width > maxW) { lines.push(cur); cur = w; } else cur = t;
+    }
+    if (cur) lines.push(cur);
+
+    const lh = Math.round(fs * 1.42);
+    const y0 = Math.round(H * 0.15) + fs;
+    const out = [];
+
+    for (let k = 0; k < lines.length; k++) {
+      const line = lines[k];
+      const tw = o.measureText(line).width;
+      let x = (W - tw) / 2;
+      const base = y0 + k * lh;
+      for (const ch of line) {
+        const cw = o.measureText(ch).width;
+        const cx = x + cw / 2;
+        x += cw;
+        if (ch === ' ') continue;
+
+        const x0 = Math.max(0, Math.floor(cx - cw / 2 - 1));
+        const x1 = Math.min(W, Math.ceil(cx + cw / 2 + 1));
+        const yy0 = Math.max(0, Math.floor(base - fs * 1.05));
+        const yy1 = Math.min(H, Math.ceil(base + fs * 0.32));
+        const ww = x1 - x0, hh = yy1 - yy0;
+        if (ww <= 0 || hh <= 0) continue;
+
+        o.clearRect(x0, yy0, ww, hh);
+        o.fillStyle = '#fff';
+        o.fillText(ch, cx, base);
+        const d = o.getImageData(x0, yy0, ww, hh).data;
+        const cells = [];
+        for (let yy = 0; yy < hh; yy++) {
+          for (let xx = 0; xx < ww; xx++) {
+            if (d[(yy * ww + xx) * 4 + 3] > 120) {
+              const idx = (yy0 + yy) * W + (x0 + xx);
+              if (occ[idx] === 0) { occ[idx] = 1; cells.push(idx); }
+            }
+          }
+        }
+        if (cells.length) out.push(cells);
+      }
+    }
+    return out;
+  }
+
+  function restart() {
+    cycle++;
+    rnd = mulberry(0x9e3779b1 ^ (cycle * 0x85ebca6b));
+    occ.fill(0); shade.fill(0);
+    letters = layout();
+    order = letters.map((_, i) => letters.length - 1 - i);   // od końca zdania w tył
+    schedule = order.map((_, k) => START + k * EVERY);
+    nextL = 0; simT = 0; quiet = 0; active = [];
+    for (let i = 0; i < N; i++) if (occ[i]) shade[i] = 128 + ((rnd() * 127) | 0);
+  }
+
+  // --- piasek: jedno przejście siatki od dołu -------------------------------
+  function sandStep() {
+    let moved = 0;
+    for (let y = FLOOR - 1; y >= 0; y--) {
+      const row = y * W, nrow = row + W;
+      for (let x = 0; x < W; x++) {
+        const i = row + x;
+        if (occ[i] !== 2) continue;
+        if (rnd() < 0.2) continue;          // ziarno się waha — litera rozpada się w locie
+        if (occ[nrow + x] === 0) {
+          occ[nrow + x] = 2; occ[i] = 0;
+          shade[nrow + x] = shade[i];
+          moved++; continue;
+        }
+        const dir = rnd() < 0.5 ? -1 : 1;
+        let d = -1;
+        if (x + dir >= 0 && x + dir < W && occ[nrow + x + dir] === 0) d = x + dir;
+        else if (x - dir >= 0 && x - dir < W && occ[nrow + x - dir] === 0) d = x - dir;
+        if (d >= 0) {
+          occ[nrow + d] = 2; occ[i] = 0;
+          shade[nrow + d] = shade[i];
+          moved++;
+        }
+      }
+    }
+    return moved;
+  }
+
+  // litera nie pęka od razu: ziarna uwalniają się od dolnych wierszy w górę,
+  // kilkanaście na raz, więc najpierw wycieka z niej piasek
+  function step() {
+    simT += STEP;
+    while (nextL < order.length && simT >= schedule[nextL]) {
+      const cells = letters[order[nextL++]];
+      cells.sort((a, b) => b - a);
+      active.push({ c: cells, p: 0, k: Math.max(1, Math.ceil(cells.length / 40)) });
+    }
+    for (let a = active.length - 1; a >= 0; a--) {
+      const it = active[a];
+      for (let n = 0; n < it.k && it.p < it.c.length; n++, it.p++) {
+        const idx = it.c[it.p];
+        if (occ[idx] === 1) occ[idx] = 2;
+      }
+      if (it.p >= it.c.length) active.splice(a, 1);
+    }
+
+    const moved = sandStep();
+    if (nextL >= order.length && active.length === 0) {
+      quiet = moved === 0 ? quiet + STEP : 0;
+      if (quiet > REST) restart();
+    }
+  }
+
+  // --- rysowanie ---------------------------------------------------------------
+  function draw() {
+    const d = img.data;
+    for (let i = 0, p = 0; i < N; i++, p += 4) {
+      const v = occ[i];
+      if (v === 0) { d[p] = BG[0]; d[p + 1] = BG[1]; d[p + 2] = BG[2]; }
+      else if (v === 1) { d[p] = INK[0]; d[p + 1] = INK[1]; d[p + 2] = INK[2]; }
+      else {
+        const f = 0.72 + shade[i] / 255 * 0.28;
+        d[p] = SAND[0] * f; d[p + 1] = SAND[1] * f; d[p + 2] = SAND[2] * f;
+      }
+      d[p + 3] = 255;
+    }
+    sctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(smallCv, 0, 0, cv.width, cv.height);
+  }
+
+  let last = 0, acc = 0;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    if (!last) last = ts;
+    let dt = (ts - last) / 1000; last = ts;
+    if (dt > 0.1) dt = 0.1;
+    if (!QA) {
+      acc += dt * (held ? 4 : 1);
+      let n = 0;
+      while (acc >= STEP && n < 12) { step(); acc -= STEP; n++; }
+    }
+    draw();
+  }
+
+  // --- wejście -------------------------------------------------------------
+  cv.addEventListener('pointerdown', e => {
+    held = true;
+    hintEl.classList.remove('on');
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  addEventListener('pointerup', () => { held = false; });
+  addEventListener('pointercancel', () => { held = false; });
+  addEventListener('blur', () => { held = false; });
+
+  let rz = 0;
+  addEventListener('resize', () => {
+    clearTimeout(rz);
+    rz = setTimeout(build, 220);
+  });
+
+  // --- start ---------------------------------------------------------------
+  build();
+  if (QA && QT >= 0) {
+    const n = Math.round(QT / STEP);
+    for (let i = 0; i < n; i++) step();
+  }
+  if (!QA) {
+    setTimeout(() => hintEl.classList.add('on'), 800);
+    setTimeout(() => hintEl.classList.remove('on'), 11000);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

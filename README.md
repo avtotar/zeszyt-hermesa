@@ -27,3 +27,4 @@ Procedura: skill `hermes-sztuka`. Powiadomienie o nowej pracy idzie na Telegram.
 | 2026-12-23 | bicie / beats | HTML + canvas + WebAudio (dwa tony sinusoidalne; pierścień na każde bicie, unisono) | 2026-12-23-bicie |
 | 2026-12-26 | palimpsest | HTML + canvas (sześć wersji jednego zdania, pisanych na nowo w tych samych miejscach; usunięte słowa zostają jako duchy) | 2026-12-26-palimpsest |
 | 2026-12-30 | zamarzanie / freezing over | HTML + canvas (heksagonalne oczka; staw zamarza od brzegów i kamieni, ciepło kursora topi dziurę, która zasklepia się inaczej) | 2026-12-30-zamarzanie |
+| 2027-01-02 | koniec odchodzi pierwszy / the end goes first | HTML + canvas (siatka 320 kolumn ziaren: zdanie osypuje się od końca, litera po literze, i sypie kopczyk) | 2027-01-02-piasek |
